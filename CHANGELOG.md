@@ -7,8 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Fixed
-- **All outbound email had silently stopped sending** (mobile temporary passwords, sharing invites, trial reminders, newsletter) after the SMTP provider retired basic authentication. Email now sends through the Resend API, with SMTP retained as a fallback.
+## [0.8.0] — 2026-08-26
 
 ### Added
 - **One-time and custom-interval bills** ([#13](https://github.com/administrativetrick/pennyhelm/issues/13), requested by @adoreparler). Bills can now be due once on a single date, or repeat on any custom schedule — "every 10 days", "every 3 weeks", "every 2 years" — anchored to a first due date. They expand correctly everywhere: the Bills list, paycheck/month paging, calendar, monthly totals, budgets, and the public API (`frequency: "one-time"` with `date`, or `"custom"` with `interval` + `intervalUnit` + `date`).
@@ -18,9 +17,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Expand a budget to see the expenses behind it.** Clicking a budget on the Budgets page now drops down the individual expenses that make up its spend for the month you're viewing (newest first), so you can see exactly what landed in that category. Uses the same matching as the budget total, so the list and the number always agree.
 - **New "Repayment Strategy" planner under Debts.** An interactive avalanche payoff plan built around one-time lump sums: schedule lumps (add/edit/remove), set an ongoing monthly payment, and preview a refinance rate (HELOC / consolidation / 0% transfer). It shows debt-free date, interest from here, total out of pocket, a live payoff-horizon chart with a "cliff" at each lump, a per-lump breakdown of which debts each one clears, and the Avalanche-vs-Snowball comparison. You choose which debt **types** the plan covers (credit cards / auto loans / mortgages / any combination) on first open and can change it anytime, with per-debt include/exclude, "joint" and "refundable" flags, and editable plan notes. Reachable from the Debts tab bar or the "Open full planner" button on the Strategy Comparison card.
 - **Page through paychecks and months on the Bills screen.** By Paycheck and By Month now have back/next arrows (and a "Current" / "This month" jump) so you can look ahead to an upcoming paycheck or month — seeing exactly which bills hit and how much — or step back to review and update past ones. Marking a bill paid records it under the period you're viewing.
-- **The write API can now update and delete, not just create.** Write-enabled API keys gained `PATCH /api/v1/<resource>/<id>` (partial update — send only the fields you want to change, e.g. re-categorize a bill or budget) and `DELETE /api/v1/<resource>/<id>`, across expenses, bills, debts, budgets, and rules. Reads and read-only keys are unchanged.
+- **Bills & Spending Trend dashboard widget.** Shows whether your money picture is improving: your monthly bill commitment with a month-over-month change (a reduction shows green) and a trend line that builds as months accrue, plus this month's spending vs last month, backfilled from your expense history so it has real data from day one.
+- **Write-capable API keys and a full-CRUD public API.** API keys can now be created with write access — creation shows a clear warning and requires a one-time 2FA code — and the public API gained create (`POST /api/v1/<resource>`), partial update (`PATCH /api/v1/<resource>/<id>` — send only the fields you want to change), and delete endpoints across expenses, bills, debts, budgets, and rules. Read endpoints and read-only keys are unchanged.
 
 ### Fixed
+- **All outbound email had silently stopped sending** (mobile temporary passwords, sharing invites, trial reminders, newsletter) after the SMTP provider retired basic authentication. Email now sends through the Resend API, with SMTP retained as a fallback.
 - **The Bills page no longer errors on accounts missing saved paid history** (brand-new or imported data); the app now backfills any missing data fields on load.
 
 ## [0.7.2] — 2026-07-15
@@ -271,7 +272,8 @@ First public release. Tagged as the baseline for future versioning.
 - Licensed under **GNU AGPLv3**.
 - Contributor License Agreement required for external PRs (`CLA.md` + CLA Assistant).
 
-[Unreleased]: https://github.com/administrativetrick/pennyhelm/compare/v0.7.2...HEAD
+[Unreleased]: https://github.com/administrativetrick/pennyhelm/compare/v0.8.0...HEAD
+[0.8.0]: https://github.com/administrativetrick/pennyhelm/compare/v0.7.2...v0.8.0
 [0.7.2]: https://github.com/administrativetrick/pennyhelm/compare/v0.7.1...v0.7.2
 [0.7.1]: https://github.com/administrativetrick/pennyhelm/compare/v0.7.0...v0.7.1
 [0.7.0]: https://github.com/administrativetrick/pennyhelm/compare/v0.6.0...v0.7.0
