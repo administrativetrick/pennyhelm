@@ -11,6 +11,61 @@ const fin = require('../functions/shared/financial-service.cjs');
 
 const range = (y1, m1, d1, y2, m2, d2) => [new Date(y1, m1, d1), new Date(y2, m2, d2, 23, 59, 59)];
 
+// Regression guard: adding one-time/custom must never break the named
+// frequencies. Each legacy schedule keeps producing its exact occurrences.
+describe('legacy frequencies still work alongside one-time/custom', () => {
+    test('biweekly (every other week): every 14 days on the weekday', () => {
+        // dueDay 1 = Monday. August 2026 Mondays: 3, 10, 17, 24, 31.
+        const bill = { id: 'l1', amount: 20, frequency: 'biweekly', dueDay: 1 };
+        const aug = fin.expandBillOccurrences(bill, ...range(2026, 7, 1, 2026, 7, 31));
+        assert.deepEqual(aug.map((o) => o._occurrenceDate.getDate()), [3, 17, 31]);
+    });
+    test('weekly: every week on the weekday', () => {
+        const bill = { id: 'l2', amount: 10, frequency: 'weekly', dueDay: 5 }; // Fridays
+        const aug = fin.expandBillOccurrences(bill, ...range(2026, 7, 1, 2026, 7, 31));
+        assert.deepEqual(aug.map((o) => o._occurrenceDate.getDate()), [7, 14, 21, 28]);
+    });
+    test('semi-annual (every 6 months): due month and +6, once each', () => {
+        const bill = { id: 'l3', amount: 600, frequency: 'semi-annual', dueDay: 15, dueMonth: 2 }; // Mar + Sep
+        assert.equal(fin.billTotalForMonth([bill], 2026, 2), 600);
+        assert.equal(fin.billTotalForMonth([bill], 2026, 8), 600);
+        assert.equal(fin.billTotalForMonth([bill], 2026, 5), 0);
+    });
+    test('twice-monthly: first and last paycheck of the month', () => {
+        const pay = [new Date(2026, 7, 7), new Date(2026, 7, 21)];
+        const bill = { id: 'l4', amount: 400, frequency: 'twice-monthly', dueDay: 1 };
+        const occ = fin.expandBillOccurrences(bill, ...range(2026, 7, 1, 2026, 7, 31), pay);
+        assert.deepEqual(occ.map((o) => o._occurrenceDate.getDate()), [7, 21]);
+    });
+    test('per-paycheck: one occurrence per pay date', () => {
+        const pay = [new Date(2026, 7, 7), new Date(2026, 7, 21)];
+        const bill = { id: 'l5', amount: 50, frequency: 'per-paycheck', dueDay: 1 };
+        const occ = fin.expandBillOccurrences(bill, ...range(2026, 7, 1, 2026, 7, 31), pay);
+        assert.equal(occ.length, 2);
+    });
+    test('every-4-weeks: 28-day cycle from its anchor', () => {
+        const bill = { id: 'l6', amount: 80, frequency: 'every-4-weeks', anchorDate: '2026-08-04', dueDay: 2 };
+        const occ = fin.expandBillOccurrences(bill, ...range(2026, 7, 1, 2026, 8, 30));
+        assert.deepEqual(occ.map((o) => `${o._occurrenceDate.getMonth() + 1}/${o._occurrenceDate.getDate()}`), ['8/4', '9/1', '9/29']);
+    });
+    test('every-2-months: anchor-parity months only', () => {
+        const bill = { id: 'l7', amount: 120, frequency: 'every-2-months', dueDay: 10, dueMonth: 0 }; // Jan/Mar/May…
+        assert.equal(fin.billTotalForMonth([bill], 2026, 6), 120); // July
+        assert.equal(fin.billTotalForMonth([bill], 2026, 7), 0);   // August
+    });
+    test('monthly + yearly month totals unchanged', () => {
+        const monthly = { id: 'l8', amount: 1000, frequency: 'monthly', dueDay: 1 };
+        const yearly = { id: 'l9', amount: 240, frequency: 'yearly', dueDay: 5, dueMonth: 7 };
+        assert.equal(fin.billTotalForMonth([monthly, yearly], 2026, 7), 1240);
+        assert.equal(fin.billTotalForMonth([monthly, yearly], 2026, 8), 1000);
+    });
+    test('monthly equivalents for named frequencies are unchanged', () => {
+        assert.ok(Math.abs(fin.calculateBillMonthlyAmount({ amount: 100, frequency: 'biweekly' }) - 100 * 26 / 12) < 0.01);
+        assert.ok(Math.abs(fin.calculateBillMonthlyAmount({ amount: 600, frequency: 'semi-annual' }) - 100) < 0.01);
+        assert.equal(fin.calculateBillMonthlyAmount({ amount: 400, frequency: 'twice-monthly' }), 800);
+    });
+});
+
 describe('one-time bills', () => {
     const bill = { id: 'ot1', name: 'Wedding gift', amount: 200, frequency: 'one-time', anchorDate: '2026-09-15', dueDay: 15 };
 
