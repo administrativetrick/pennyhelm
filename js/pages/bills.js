@@ -748,9 +748,9 @@ function renderBillRows(bills, store, year, month, depEnabled = false, userName 
                     </div>
                     ${bill.notes ? `<div style="font-size:11px;color:var(--text-muted);">${escapeHtml(bill.notes)}</div>` : ''}
                 </td>
-                <td class="font-bold">${bill.amount > 0 ? formatCurrency(bill.amount) : '-'}${bill.frequency === 'per-paycheck' ? '<div style="font-size:10px;color:var(--text-muted);font-weight:400;">every check</div>' : bill.frequency === 'twice-monthly' ? '<div style="font-size:10px;color:var(--text-muted);font-weight:400;">2x/month</div>' : bill.frequency === 'weekly' ? '<div style="font-size:10px;color:var(--text-muted);font-weight:400;">weekly</div>' : bill.frequency === 'biweekly' ? '<div style="font-size:10px;color:var(--text-muted);font-weight:400;">biweekly</div>' : bill.frequency === 'yearly' ? '<div style="font-size:10px;color:var(--text-muted);font-weight:400;">yearly</div>' : bill.frequency === 'semi-annual' ? '<div style="font-size:10px;color:var(--text-muted);font-weight:400;">semi-annual</div>' : bill.frequency === 'every-4-weeks' ? '<div style="font-size:10px;color:var(--text-muted);font-weight:400;">every 4 weeks</div>' : bill.frequency === 'every-2-months' ? '<div style="font-size:10px;color:var(--text-muted);font-weight:400;">every 2 months</div>' : ''}</td>
+                <td class="font-bold">${bill.amount > 0 ? formatCurrency(bill.amount) : '-'}${bill.frequency === 'per-paycheck' ? '<div style="font-size:10px;color:var(--text-muted);font-weight:400;">every check</div>' : bill.frequency === 'twice-monthly' ? '<div style="font-size:10px;color:var(--text-muted);font-weight:400;">2x/month</div>' : bill.frequency === 'weekly' ? '<div style="font-size:10px;color:var(--text-muted);font-weight:400;">weekly</div>' : bill.frequency === 'biweekly' ? '<div style="font-size:10px;color:var(--text-muted);font-weight:400;">biweekly</div>' : bill.frequency === 'yearly' ? '<div style="font-size:10px;color:var(--text-muted);font-weight:400;">yearly</div>' : bill.frequency === 'semi-annual' ? '<div style="font-size:10px;color:var(--text-muted);font-weight:400;">semi-annual</div>' : bill.frequency === 'every-4-weeks' ? '<div style="font-size:10px;color:var(--text-muted);font-weight:400;">every 4 weeks</div>' : bill.frequency === 'every-2-months' ? '<div style="font-size:10px;color:var(--text-muted);font-weight:400;">every 2 months</div>' : bill.frequency === 'one-time' ? '<div style="font-size:10px;color:var(--text-muted);font-weight:400;">one time</div>' : bill.frequency === 'custom' ? `<div style="font-size:10px;color:var(--text-muted);font-weight:400;">every ${Math.max(1, Math.trunc(Number(bill.interval) || 1))} ${(bill.intervalUnit || 'months').replace(/s$/, '')}${Math.max(1, Math.trunc(Number(bill.interval) || 1)) > 1 ? 's' : ''}</div>` : ''}</td>
                 <td class="bill-category-cell" data-bill-id="${bill.id}" style="cursor:pointer;" title="Click to change category"><span class="badge"${catHex ? ` style="background:color-mix(in oklab, ${catHex} 18%, transparent);color:${catHex};"` : ' style="color:var(--text-muted);font-style:italic;"'}>${catLabel ? escapeHtml(catLabel) : 'Uncategorized'}</span></td>
-                <td>${bill._overdueFrom ? `<span style="font-size:11px;color:var(--red);font-weight:600;">${MONTH_ABBR[bill._overdueFrom.month]} ${bill._overdueFrom.day}</span>` : bill._occurrenceDate ? `<span style="font-size:11px;color:var(--blue);">${DAYS_OF_WEEK[bill._occurrenceDate.getDay()]} ${MONTH_ABBR[bill._occurrenceDate.getMonth()]} ${bill._occurrenceDate.getDate()}</span>` : bill.frequency === 'per-paycheck' ? '<span style="font-size:11px;color:var(--accent);">Every check</span>' : bill.frequency === 'twice-monthly' ? '<span style="font-size:11px;color:var(--accent);">1st &amp; last check</span>' : bill.frequency === 'weekly' ? `<span style="font-size:11px;color:var(--blue);">Every ${['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][bill.dueDay % 7] || 'week'}</span>` : bill.frequency === 'biweekly' ? `<span style="font-size:11px;color:var(--blue);">Every other ${['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][bill.dueDay % 7] || 'week'}</span>` : bill.frequency === 'every-4-weeks' ? '<span style="font-size:11px;color:var(--blue);">Every 4 weeks</span>' : `${bill.dueDay}${getOrdinal(bill.dueDay)}${(bill.frequency === 'yearly' || bill.frequency === 'semi-annual' || bill.frequency === 'every-2-months') && bill.dueMonth != null ? ` <span style="font-size:10px;color:var(--text-muted);">${bill.frequency === 'every-2-months' ? MONTH_ABBR[bill.dueMonth] + '/alt' : MONTH_ABBR[bill.dueMonth]}${bill.frequency === 'semi-annual' ? '/' + MONTH_ABBR[(bill.dueMonth + 6) % 12] : ''}</span>` : ''}`}</td>
+                <td>${bill._overdueFrom ? `<span style="font-size:11px;color:var(--red);font-weight:600;">${MONTH_ABBR[bill._overdueFrom.month]} ${bill._overdueFrom.day}</span>` : bill._occurrenceDate ? `<span style="font-size:11px;color:var(--blue);">${DAYS_OF_WEEK[bill._occurrenceDate.getDay()]} ${MONTH_ABBR[bill._occurrenceDate.getMonth()]} ${bill._occurrenceDate.getDate()}</span>` : bill.frequency === 'per-paycheck' ? '<span style="font-size:11px;color:var(--accent);">Every check</span>' : bill.frequency === 'twice-monthly' ? '<span style="font-size:11px;color:var(--accent);">1st &amp; last check</span>' : bill.frequency === 'weekly' ? `<span style="font-size:11px;color:var(--blue);">Every ${['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][bill.dueDay % 7] || 'week'}</span>` : bill.frequency === 'biweekly' ? `<span style="font-size:11px;color:var(--blue);">Every other ${['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][bill.dueDay % 7] || 'week'}</span>` : bill.frequency === 'every-4-weeks' ? '<span style="font-size:11px;color:var(--blue);">Every 4 weeks</span>' : bill.frequency === 'one-time' && bill.anchorDate ? `<span style="font-size:11px;color:var(--blue);">${new Date(bill.anchorDate + 'T00:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}</span>` : bill.frequency === 'custom' ? `<span style="font-size:11px;color:var(--blue);">Every ${Math.max(1, Math.trunc(Number(bill.interval) || 1))} ${(bill.intervalUnit || 'months').replace(/s$/, '')}${Math.max(1, Math.trunc(Number(bill.interval) || 1)) > 1 ? 's' : ''}</span>` : `${bill.dueDay}${getOrdinal(bill.dueDay)}${(bill.frequency === 'yearly' || bill.frequency === 'semi-annual' || bill.frequency === 'every-2-months') && bill.dueMonth != null ? ` <span style="font-size:10px;color:var(--text-muted);">${bill.frequency === 'every-2-months' ? MONTH_ABBR[bill.dueMonth] + '/alt' : MONTH_ABBR[bill.dueMonth]}${bill.frequency === 'semi-annual' ? '/' + MONTH_ABBR[(bill.dueMonth + 6) % 12] : ''}</span>` : ''}`}</td>
                 <td style="font-size:12px;">
                     ${escapeHtml(bill.paymentSource || '-')}
                     ${bill.autoPay ? '<span style="display:inline-block;margin-left:4px;font-size:9px;padding:1px 5px;background:var(--green)18;color:var(--green);border:1px solid var(--green)40;border-radius:3px;vertical-align:middle;font-weight:600;letter-spacing:0.3px;">AUTO</span>' : ''}
@@ -960,14 +960,17 @@ function filterCategoryOptions(search) {
     }
 }
 
-function showBillForm(store, sources, categories, existingBill = null, depEnabled = false, userName = 'User', depName = 'Dependent') {
+// Exported so the calendar can open a pre-filled add form on day click
+// (issue #13). `prefill` merges over the defaults when adding a new bill.
+export function showBillForm(store, sources, categories, existingBill = null, depEnabled = false, userName = 'User', depName = 'Dependent', prefill = null) {
     const isEdit = !!existingBill;
     const bill = existingBill || {
         name: '', amount: 0, category: '', dueDay: 1,
         frequency: 'monthly', paymentSource: '', frozen: false,
         autoPay: false, excludeFromTotal: false, notes: '',
         owner: billsOwnerFilter === 'dependent' ? 'dependent' : 'user',
-        userCovering: false
+        userCovering: false,
+        ...(prefill || {})
     };
     const billOwner = bill.owner || 'user';
     const isDepBill = billOwner === 'dependent';
@@ -999,14 +1002,14 @@ function showBillForm(store, sources, categories, existingBill = null, depEnable
                 <label>Amount</label>
                 <input type="number" class="form-input" id="bill-amount" step="0.01" value="${bill.amount}">
             </div>
-            <div class="form-group" id="bill-due-group" style="${bill.frequency === 'weekly' || bill.frequency === 'biweekly' || bill.frequency === 'every-4-weeks' || bill.frequency === 'per-paycheck' || bill.frequency === 'twice-monthly' ? 'display:none;' : ''}">
+            <div class="form-group" id="bill-due-group" style="${bill.frequency === 'weekly' || bill.frequency === 'biweekly' || bill.frequency === 'every-4-weeks' || bill.frequency === 'per-paycheck' || bill.frequency === 'twice-monthly' || bill.frequency === 'one-time' || bill.frequency === 'custom' ? 'display:none;' : ''}">
                 <label>Due Day of Month</label>
                 <input type="number" class="form-input" id="bill-due" min="1" max="31" value="${bill.dueDay}">
             </div>
-            <div class="form-group" id="bill-anchor-group" style="${bill.frequency === 'every-4-weeks' ? '' : 'display:none;'}">
-                <label>A Date This Bill Is Due</label>
+            <div class="form-group" id="bill-anchor-group" style="${bill.frequency === 'every-4-weeks' || bill.frequency === 'one-time' || bill.frequency === 'custom' ? '' : 'display:none;'}">
+                <label id="bill-anchor-label">${bill.frequency === 'one-time' ? 'Due Date' : bill.frequency === 'custom' ? 'First Due Date' : 'A Date This Bill Is Due'}</label>
                 <input type="date" class="form-input" id="bill-anchor" value="${escapeHtml(bill.anchorDate || '')}">
-                <div style="font-size:11px;color:var(--text-muted);margin-top:4px;">Any known due date — it anchors the 4-week cycle.</div>
+                <div style="font-size:11px;color:var(--text-muted);margin-top:4px;" id="bill-anchor-hint">${bill.frequency === 'one-time' ? 'This bill is due once, on this date.' : bill.frequency === 'custom' ? 'The schedule repeats from this date.' : 'Any known due date — it anchors the 4-week cycle.'}</div>
             </div>
             <div class="form-group" id="bill-dayofweek-group" style="${bill.frequency === 'weekly' || bill.frequency === 'biweekly' ? '' : 'display:none;'}">
                 <label>Day of Week</label>
@@ -1028,6 +1031,21 @@ function showBillForm(store, sources, categories, existingBill = null, depEnable
                     `<option value="${i}" ${(bill.dueMonth || 0) === i ? 'selected' : ''}>${m}</option>`
                 ).join('')}
             </select>
+        </div>
+        <div class="form-row" id="bill-interval-group" style="${bill.frequency === 'custom' ? '' : 'display:none;'}">
+            <div class="form-group">
+                <label>Repeats Every</label>
+                <input type="number" class="form-input" id="bill-interval" min="1" step="1" value="${Math.max(1, Math.trunc(Number(bill.interval) || 1))}">
+            </div>
+            <div class="form-group">
+                <label>&nbsp;</label>
+                <select class="form-select" id="bill-interval-unit">
+                    <option value="days" ${bill.intervalUnit === 'days' ? 'selected' : ''}>Day(s)</option>
+                    <option value="weeks" ${bill.intervalUnit === 'weeks' ? 'selected' : ''}>Week(s)</option>
+                    <option value="months" ${!bill.intervalUnit || bill.intervalUnit === 'months' ? 'selected' : ''}>Month(s)</option>
+                    <option value="years" ${bill.intervalUnit === 'years' ? 'selected' : ''}>Year(s)</option>
+                </select>
+            </div>
         </div>
         <div class="form-row">
             <div class="form-group" style="position:relative;">
@@ -1062,6 +1080,8 @@ function showBillForm(store, sources, categories, existingBill = null, depEnable
                     <option value="every-2-months" ${bill.frequency === 'every-2-months' ? 'selected' : ''}>Every Other Month</option>
                     <option value="semi-annual" ${bill.frequency === 'semi-annual' ? 'selected' : ''}>Semi-Annual (6 months)</option>
                     <option value="yearly" ${bill.frequency === 'yearly' ? 'selected' : ''}>Yearly</option>
+                    <option value="one-time" ${bill.frequency === 'one-time' ? 'selected' : ''}>One Time (single date)</option>
+                    <option value="custom" ${bill.frequency === 'custom' ? 'selected' : ''}>Custom (every N days/weeks/months…)</option>
                 </select>
             </div>
             <div class="form-group" style="display:flex;gap:20px;align-items:end;padding-bottom:8px;">
@@ -1121,12 +1141,20 @@ function showBillForm(store, sources, categories, existingBill = null, depEnable
     const dueDayGroup = document.getElementById('bill-due-group');
     const dayOfWeekGroup = document.getElementById('bill-dayofweek-group');
     const anchorGroup = document.getElementById('bill-anchor-group');
+    const intervalGroup = document.getElementById('bill-interval-group');
+    const anchorLabel = document.getElementById('bill-anchor-label');
+    const anchorHint = document.getElementById('bill-anchor-hint');
     freqSelect.addEventListener('change', () => {
         const freq = freqSelect.value;
         const showMonth = freq === 'yearly' || freq === 'semi-annual' || freq === 'every-2-months';
         const showDayOfWeek = freq === 'weekly' || freq === 'biweekly';
-        const showAnchor = freq === 'every-4-weeks';
+        const showAnchor = freq === 'every-4-weeks' || freq === 'one-time' || freq === 'custom';
         const isPaycheckBased = freq === 'per-paycheck' || freq === 'twice-monthly';
+        intervalGroup.style.display = freq === 'custom' ? '' : 'none';
+        anchorLabel.textContent = freq === 'one-time' ? 'Due Date' : freq === 'custom' ? 'First Due Date' : 'A Date This Bill Is Due';
+        anchorHint.textContent = freq === 'one-time' ? 'This bill is due once, on this date.'
+            : freq === 'custom' ? 'The schedule repeats from this date.'
+            : 'Any known due date — it anchors the 4-week cycle.';
         dueMonthGroup.style.display = showMonth ? '' : 'none';
         dueMonthLabel.textContent = freq === 'semi-annual' ? 'First Due Month (repeats 6 months later)'
             : freq === 'every-2-months' ? 'A Month This Bill Is Due (repeats every 2 months)'
@@ -1145,17 +1173,24 @@ function showBillForm(store, sources, categories, existingBill = null, depEnable
         const owner = ownerEl ? ownerEl.value : 'user';
 
         const anchorVal = document.getElementById('bill-anchor').value;
+        const usesAnchorDate = freq === 'every-4-weeks' || freq === 'one-time' || freq === 'custom';
+        // one-time/custom derive their sort/display day from the picked date.
+        const anchorDay = anchorVal ? new Date(anchorVal + 'T00:00:00').getDate() : 1;
         const data = {
             name: document.getElementById('bill-name').value.trim(),
             amount: parseFloat(document.getElementById('bill-amount').value) || 0,
             dueDay: isWeeklyType
                 ? parseInt(document.getElementById('bill-dayofweek').value) || 1
-                : parseInt(document.getElementById('bill-due').value) || 1,
+                : (freq === 'one-time' || freq === 'custom')
+                    ? anchorDay
+                    : parseInt(document.getElementById('bill-due').value) || 1,
             category: ensureCategoryKey(store, document.getElementById('bill-category').value),
             paymentSource: document.getElementById('bill-source').value,
             frequency: freq,
             dueMonth: (freq === 'yearly' || freq === 'semi-annual' || freq === 'every-2-months') ? parseInt(document.getElementById('bill-duemonth').value) : null,
-            anchorDate: freq === 'every-4-weeks' ? (anchorVal || null) : null,
+            anchorDate: usesAnchorDate ? (anchorVal || null) : null,
+            interval: freq === 'custom' ? Math.max(1, parseInt(document.getElementById('bill-interval').value) || 1) : null,
+            intervalUnit: freq === 'custom' ? document.getElementById('bill-interval-unit').value : null,
             frozen: document.getElementById('bill-frozen').checked,
             autoPay: document.getElementById('bill-autopay').checked,
             excludeFromTotal: document.getElementById('bill-exclude').checked,
@@ -1167,6 +1202,8 @@ function showBillForm(store, sources, categories, existingBill = null, depEnable
 
         if (!data.name) { showToast('Please enter a bill name', 'error'); return; }
         if (freq === 'every-4-weeks' && !anchorVal) { showToast('Pick a date this bill is due — it anchors the 4-week cycle', 'error'); return; }
+        if (freq === 'one-time' && !anchorVal) { showToast('Pick the date this one-time bill is due', 'error'); return; }
+        if (freq === 'custom' && !anchorVal) { showToast('Pick the first due date — the schedule repeats from it', 'error'); return; }
 
         if (isEdit) {
             store.updateBill(existingBill.id, data);
@@ -1722,6 +1759,14 @@ function getBillMonthlyAmount(bill, targetMonth, store) {
     if (bill.frequency === 'every-2-months') {
         const anchor = bill.dueMonth != null ? bill.dueMonth : 0;
         return ((targetMonth - anchor) % 2 + 2) % 2 === 0 ? bill.amount : 0;
+    }
+    if (bill.frequency === 'one-time' || bill.frequency === 'custom') {
+        // Count actual dated occurrences in the target month (0 for a
+        // one-time bill outside its month).
+        const monthStart = new Date(yr, targetMonth, 1);
+        const monthEnd = new Date(yr, targetMonth + 1, 0, 23, 59, 59);
+        const occ = expandBillOccurrences(bill, monthStart, monthEnd, []) || [];
+        return bill.amount * occ.length;
     }
     if (bill.frequency === 'yearly') {
         return bill.dueMonth === targetMonth ? bill.amount : 0;

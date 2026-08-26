@@ -268,6 +268,18 @@ function calculateBillMonthlyAmount(bill) {
     if (!bill) return 0;
     if (bill.frozen || bill.excludeFromTotal) return 0;
     if (bill.frequency === 'per-paycheck') return (bill.amount || 0) * 2;
+    if (bill.frequency === 'custom') {
+        // "Every N unit" → monthly equivalent. Same per-unit factors as the
+        // named frequencies (52 weeks / 12, 365.25 days / 12).
+        const n = Math.max(1, Math.trunc(Number(bill.interval) || 1));
+        const amt = bill.amount || 0;
+        switch (bill.intervalUnit || 'months') {
+            case 'days':   return amt * (365.25 / 12) / n;
+            case 'weeks':  return amt * (52 / 12) / n;
+            case 'years':  return amt / (12 * n);
+            default:       return amt / n; // months
+        }
+    }
     return frequencyToMonthly(bill.amount, bill.frequency);
 }
 
@@ -552,6 +564,59 @@ function expandBillOccurrences(bill, rangeStart, rangeEnd, payDatesInRange = [])
             }
             m++;
             if (m > 11) { m = 0; y++; }
+        }
+    } else if (freq === 'one-time') {
+        // A single dated bill (issue #13). The date lives in anchorDate
+        // (form) or dueDate (API); one occurrence, on that day, ever.
+        const raw = bill.anchorDate || bill.dueDate;
+        const d = raw ? new Date(raw + 'T00:00:00') : null;
+        if (d && !isNaN(d) && d >= rangeStart && d <= rangeEnd) {
+            occurrences.push({
+                ...bill,
+                _occurrenceDate: d,
+                _occurrenceKey: `${bill.id}_once`,
+            });
+        }
+    } else if (freq === 'custom') {
+        // "Every N days/weeks/months/years" anchored at anchorDate — the
+        // first due date (issue #13). Nothing occurs before the anchor.
+        const n = Math.max(1, Math.trunc(Number(bill.interval) || 1));
+        const unit = bill.intervalUnit || 'months';
+        const raw = bill.anchorDate || bill.dueDate;
+        let anchor = raw ? new Date(raw + 'T00:00:00') : null;
+        if (!anchor || isNaN(anchor)) {
+            // No anchor: fall back to dueDay in the range's first month.
+            const lastDom = new Date(rangeStart.getFullYear(), rangeStart.getMonth() + 1, 0).getDate();
+            anchor = new Date(rangeStart.getFullYear(), rangeStart.getMonth(), Math.min(bill.dueDay || 1, lastDom));
+        }
+        const push = (d) => occurrences.push({
+            ...bill,
+            _occurrenceDate: new Date(d),
+            _occurrenceKey: `${bill.id}_c_${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`,
+        });
+        if (unit === 'days' || unit === 'weeks') {
+            const stepDays = unit === 'weeks' ? n * 7 : n;
+            let cursor = new Date(anchor);
+            // Jump near the range in one hop, then never earlier than the anchor.
+            if (cursor < rangeStart) {
+                const behind = Math.floor((rangeStart - cursor) / 86400000 / stepDays);
+                cursor = addDays(cursor, behind * stepDays);
+                while (cursor < rangeStart) cursor = addDays(cursor, stepDays);
+            }
+            while (cursor <= rangeEnd) { push(cursor); cursor = addDays(cursor, stepDays); }
+        } else {
+            // months / years: step whole months from the anchor, clamping the
+            // day into short months (same convention as monthly bills).
+            const stepMonths = unit === 'years' ? n * 12 : n;
+            const anchorDay = anchor.getDate();
+            for (let k = 0; ; k++) {
+                const y = anchor.getFullYear();
+                const m = anchor.getMonth() + k * stepMonths;
+                const lastDom = new Date(y, m + 1, 0).getDate();
+                const d = new Date(y, m, Math.min(anchorDay, lastDom));
+                if (d > rangeEnd) break;
+                if (d >= rangeStart) push(d);
+            }
         }
     } else {
         return null; // monthly, yearly, semi-annual — no expansion

@@ -5,7 +5,9 @@ const { normalizeCategoryKey } = require("./shared/category-service.cjs");
 const { validateBudget } = require("./shared/budget-service.cjs");
 const { validateRule } = require("./shared/transaction-rules.cjs");
 
-const BILL_FREQUENCIES = ["monthly", "weekly", "biweekly", "twice-monthly", "yearly", "semi-annual", "per-paycheck", "every-4-weeks", "every-2-months"];
+const BILL_FREQUENCIES = ["monthly", "weekly", "biweekly", "twice-monthly", "yearly", "semi-annual", "per-paycheck", "every-4-weeks", "every-2-months", "one-time", "custom"];
+const INTERVAL_UNITS = ["days", "weeks", "months", "years"];
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const DEBT_TYPES = ["credit-card", "auto-loan", "student-loan", "personal-loan", "mortgage", "medical", "equipment-loan", "other"];
 
 // Thrown inside a userData transaction to surface a specific HTTP status.
@@ -158,7 +160,15 @@ module.exports = function ({ admin, db }, validateApiKey) {
         if (!Number.isFinite(amount) || amount < 0) return jsonError(res, 400, "Field 'amount' must be zero or a positive number.");
         const frequency = str(b.frequency) || "monthly";
         if (!BILL_FREQUENCIES.includes(frequency)) return jsonError(res, 400, `Field 'frequency' must be one of: ${BILL_FREQUENCIES.join(", ")}.`);
-        const dueDay = Math.trunc(num(b.dueDay));
+        // one-time / custom are dated: the date (anchorDate) replaces dueDay.
+        const isDated = frequency === "one-time" || frequency === "custom";
+        const anchorDate = str(b.anchorDate) || str(b.date);
+        if (isDated && !DATE_RE.test(anchorDate)) {
+            return jsonError(res, 400, frequency === "one-time"
+                ? "One-time bills need 'date' (YYYY-MM-DD) — the day the bill is due."
+                : "Custom-interval bills need 'date' (YYYY-MM-DD) — the first due date the schedule repeats from.");
+        }
+        const dueDay = isDated ? Number(anchorDate.slice(8, 10)) : Math.trunc(num(b.dueDay));
         if (!Number.isFinite(dueDay) || dueDay < 1 || dueDay > 31) return jsonError(res, 400, "Field 'dueDay' must be a day of month (1-31).");
         const bill = {
             id: crypto.randomUUID(), name, amount: money(amount),
@@ -167,6 +177,15 @@ module.exports = function ({ admin, db }, validateApiKey) {
             autoPay: b.autoPay === true, frozen: false,
             notes: str(b.notes), createdAt: new Date().toISOString(),
         };
+        if (isDated) bill.anchorDate = anchorDate;
+        if (frequency === "custom") {
+            const interval = Math.trunc(num(b.interval));
+            if (!Number.isFinite(interval) || interval < 1 || interval > 365) return jsonError(res, 400, "Field 'interval' must be 1-365.");
+            const unit = str(b.intervalUnit) || "months";
+            if (!INTERVAL_UNITS.includes(unit)) return jsonError(res, 400, `Field 'intervalUnit' must be one of: ${INTERVAL_UNITS.join(", ")}.`);
+            bill.interval = interval;
+            bill.intervalUnit = unit;
+        }
         // Yearly / semi-annual bills need the month they're due in (0-11).
         if (frequency === "yearly" || frequency === "semi-annual") {
             const dm = Math.trunc(num(b.dueMonth));
@@ -281,6 +300,9 @@ module.exports = function ({ admin, db }, validateApiKey) {
             if (b.frequency != null) { const f = str(b.frequency); if (!BILL_FREQUENCIES.includes(f)) throw new ApiError(400, `Field 'frequency' must be one of: ${BILL_FREQUENCIES.join(", ")}.`); item.frequency = f; }
             if (b.dueDay != null) { const dd = Math.trunc(num(b.dueDay)); if (!Number.isFinite(dd) || dd < 1 || dd > 31) throw new ApiError(400, "Field 'dueDay' must be a day of month (1-31)."); item.dueDay = dd; }
             if (b.dueMonth != null) { const dm = Math.trunc(num(b.dueMonth)); if (!Number.isFinite(dm) || dm < 0 || dm > 11) throw new ApiError(400, "Field 'dueMonth' must be a month index (0-11)."); item.dueMonth = dm; }
+            if (b.anchorDate != null || b.date != null) { const ad = str(b.anchorDate) || str(b.date); if (!DATE_RE.test(ad)) throw new ApiError(400, "Field 'date'/'anchorDate' must be YYYY-MM-DD."); item.anchorDate = ad; item.dueDay = Number(ad.slice(8, 10)); }
+            if (b.interval != null) { const iv = Math.trunc(num(b.interval)); if (!Number.isFinite(iv) || iv < 1 || iv > 365) throw new ApiError(400, "Field 'interval' must be 1-365."); item.interval = iv; }
+            if (b.intervalUnit != null) { const u = str(b.intervalUnit); if (!INTERVAL_UNITS.includes(u)) throw new ApiError(400, `Field 'intervalUnit' must be one of: ${INTERVAL_UNITS.join(", ")}.`); item.intervalUnit = u; }
             if (b.category != null) item.category = str(b.category) || "other";
             if (b.paymentSource != null) item.paymentSource = str(b.paymentSource);
             if (b.owner != null) item.owner = b.owner === "dependent" ? "dependent" : "user";

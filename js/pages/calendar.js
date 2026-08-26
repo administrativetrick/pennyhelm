@@ -1,6 +1,7 @@
 import { getMonthName, getDaysInMonth, getFirstDayOfMonth, formatCurrency, getCategoryBadgeClass, escapeHtml } from '../utils.js';
 import { getCategoryColor as getExpenseCategoryHex } from '../expense-categories.js';
 import { expandBillOccurrences } from '../services/financial-service.js';
+import { showBillForm } from './bills.js';
 
 let viewYear, viewMonth;
 
@@ -42,7 +43,8 @@ export function renderCalendar(container, store) {
     const recurringBills = allBills.filter(b =>
         b.frequency === 'weekly' || b.frequency === 'biweekly' ||
         b.frequency === 'every-4-weeks' || b.frequency === 'every-2-months' ||
-        b.frequency === 'per-paycheck' || b.frequency === 'twice-monthly'
+        b.frequency === 'per-paycheck' || b.frequency === 'twice-monthly' ||
+        b.frequency === 'one-time' || b.frequency === 'custom'
     );
 
     // Build day data
@@ -285,7 +287,28 @@ function showDayDetail(container, day, data, store, year, month) {
         </div>`;
     }
 
+    // Add a bill straight from the calendar (issue #13): pre-filled as a
+    // one-time bill on this date — switching frequency in the form keeps
+    // the day (dueDay is seeded from the clicked date).
+    html += `<div style="margin-top:12px;">
+        <button class="btn btn-secondary btn-sm" id="day-add-bill">+ Add bill on this day</button>
+    </div>`;
+
     content.innerHTML = html;
+
+    const addBtn = content.querySelector('#day-add-bill');
+    if (addBtn) {
+        addBtn.addEventListener('click', () => {
+            const iso = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+            const sources = store.getPaymentSources();
+            showBillForm(store, sources, [], null, store.isDependentEnabled(), store.getUserName(), store.getDependentName(), {
+                frequency: 'one-time',
+                anchorDate: iso,
+                dueDay: day,
+            });
+        });
+    }
+
     detail.style.display = 'block';
     detail.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 }
