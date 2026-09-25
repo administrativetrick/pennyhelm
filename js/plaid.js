@@ -203,14 +203,47 @@ export async function updateBankConsent(store, itemId, onComplete) {
 
 // ─── Import Plaid Accounts ───
 
+/**
+ * Plaid often reports sibling cards at one issuer under the same name
+ * (Chase returns both a Freedom Unlimited and a Sapphire Reserve as
+ * "Ultimate Rewards®"). Two identically named accounts become two identically
+ * named debts and two identically named payment bills, which nobody can tell
+ * apart and which name-based linking can cross-wire. When a name collides —
+ * within this batch or with a Plaid account already in the store — suffix the
+ * last-4 mask. Returns { plaidAccountId → display name }.
+ */
+export function disambiguatePlaidNames(plaidAccounts, existingEntities = []) {
+    const key = (n) => (n || '').toLowerCase().trim();
+    const counts = {};
+    const seenIds = new Set();
+    for (const pa of plaidAccounts || []) {
+        counts[key(pa.name)] = (counts[key(pa.name)] || 0) + 1;
+        seenIds.add(pa.plaidAccountId);
+    }
+    for (const e of existingEntities || []) {
+        if (!e.plaidAccountId || seenIds.has(e.plaidAccountId)) continue;
+        // An existing account may already carry a mask suffix; compare its base name.
+        const base = key((e.name || '').replace(/\s*••\s*\d{4}\s*$/, ''));
+        counts[base] = (counts[base] || 0) + 1;
+    }
+    const out = {};
+    for (const pa of plaidAccounts || []) {
+        const k = key(pa.name);
+        out[pa.plaidAccountId] = (counts[k] > 1 && pa.mask) ? `${pa.name} ••${pa.mask}` : pa.name;
+    }
+    return out;
+}
+
 function importPlaidAccounts(store, plaidAccounts, itemId) {
     const existingAccounts = store.getAccounts();
     const existingDebts = store.getDebts();
+    const displayNames = disambiguatePlaidNames(plaidAccounts, [...existingAccounts, ...existingDebts]);
     let accountsAdded = 0;
     let debtsAdded = 0;
 
     for (const pa of plaidAccounts) {
         const { storeType, entity } = mapPlaidType(pa.type, pa.subtype);
+        const displayName = displayNames[pa.plaidAccountId] || pa.name;
 
         // Deduplicate by plaidAccountId
         const existingAccount = existingAccounts.find(a => a.plaidAccountId === pa.plaidAccountId);
@@ -218,11 +251,12 @@ function importPlaidAccounts(store, plaidAccounts, itemId) {
 
         if (entity === 'account') {
             if (existingAccount) {
-                // Update existing account
+                // Update existing account. Only touch the name while it is still
+                // Plaid's raw name — a user rename must survive a re-link.
                 const updates = {
                     balance: pa.balanceCurrent || 0,
-                    name: pa.name,
                 };
+                if (!existingAccount.name || existingAccount.name === pa.name) updates.name = displayName;
                 if (storeType === 'property') {
                     updates.amountOwed = pa.balanceCurrent || 0;
                     updates.balance = pa.balanceCurrent || 0; // For mortgages, current = owed
@@ -234,7 +268,7 @@ function importPlaidAccounts(store, plaidAccounts, itemId) {
             } else {
                 // Add new account
                 const accountData = {
-                    name: pa.name,
+                    name: displayName,
                     type: storeType,
                     balance: pa.balanceCurrent || 0,
                     plaidAccountId: pa.plaidAccountId,
@@ -268,8 +302,8 @@ function importPlaidAccounts(store, plaidAccounts, itemId) {
                 // Update existing debt with balance and liability data
                 const debtUpdates = {
                     currentBalance: pa.balanceCurrent || 0,
-                    name: pa.name,
                 };
+                if (!existingDebt.name || existingDebt.name === pa.name) debtUpdates.name = displayName;
                 if (pa.interestRate != null) debtUpdates.interestRate = pa.interestRate;
                 if (pa.minimumPayment != null) debtUpdates.minimumPayment = pa.minimumPayment;
                 if (pa.nextPaymentDueDate) debtUpdates.nextPaymentDueDate = pa.nextPaymentDueDate;
@@ -281,7 +315,7 @@ function importPlaidAccounts(store, plaidAccounts, itemId) {
             } else {
                 // Add as debt with liability data if available
                 const debtData = {
-                    name: pa.name,
+                    name: displayName,
                     type: storeType,
                     currentBalance: pa.balanceCurrent || 0,
                     originalBalance: pa.originationPrincipal || pa.balanceCurrent || 0,

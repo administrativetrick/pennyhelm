@@ -1790,6 +1790,51 @@ const getBillAnnualizedMonthly = calculateBillMonthlyAmount;
  * PERSONAL_CARE, GENERAL_SERVICES, GOVERNMENT_AND_NON_PROFIT, TRANSPORTATION,
  * TRAVEL, RENT_AND_UTILITIES.
  */
+/**
+ * "Already tracked" guard for the bank importer. A Plaid recurring stream such
+ * as "Chase Credit Crd Autopay" is the SAME obligation as the payment bill the
+ * debt sync already maintains for that card; importing it would list the card
+ * twice. Returns the linked card bill that already covers the stream, or null.
+ *
+ * Only card/loan-payment streams are considered. The issuer is matched by word
+ * overlap between the stream's merchant/description and the linked debt's
+ * institution, name, account name or bill name; a bill whose amount equals the
+ * stream's amount wins over a looser issuer-only match.
+ */
+const _TRACK_STOP = new Set(['card', 'credit', 'payment', 'payments', 'autopay', 'auto', 'online', 'epay', 'bank', 'pymt', 'crd', 'with', 'from', 'transfer']);
+function _trackWords(s) {
+    return (s || '').toLowerCase().replace(/[^a-z0-9 ]/g, ' ').split(/\s+/)
+        .filter(w => w.length >= 4 && !_TRACK_STOP.has(w));
+}
+export function findTrackedCardBill(stream, store) {
+    const detailed = (stream.personalFinanceCategoryDetailed || '').toUpperCase();
+    const primary = (stream.personalFinanceCategory || '').toUpperCase();
+    if (!detailed.includes('CREDIT_CARD_PAYMENT') && primary !== 'LOAN_PAYMENTS') return null;
+
+    const streamWords = new Set(_trackWords(`${stream.merchantName || ''} ${stream.description || ''}`));
+    if (!streamWords.size) return null;
+
+    const bills = store.getBills();
+    const debts = store.getDebts();
+    const accounts = store.getAccounts();
+    const amt = Number(stream.averageAmount) || 0;
+    const lastAmt = Number(stream.lastAmount) || 0;
+
+    let issuerMatch = null;
+    for (const bill of bills) {
+        if (!bill.linkedDebtId) continue;
+        const debt = debts.find(d => d.id === bill.linkedDebtId);
+        if (!debt) continue;
+        const acct = debt.linkedAccountId ? accounts.find(a => a.id === debt.linkedAccountId) : null;
+        const haystack = _trackWords([debt.plaidInstitution, acct?.plaidInstitution, debt.name, acct?.name, bill.name].join(' '));
+        if (!haystack.some(w => streamWords.has(w))) continue;
+        const billAmt = Number(bill.amount) || 0;
+        if (billAmt > 0 && (Math.abs(billAmt - amt) < 1 || Math.abs(billAmt - lastAmt) < 1)) return bill;
+        if (!issuerMatch) issuerMatch = bill;
+    }
+    return issuerMatch;
+}
+
 function mapPlaidCategoryToPennyHelm(primary, detailed) {
     const p = (primary || '').toUpperCase();
     const d = (detailed || '').toUpperCase();
@@ -1911,14 +1956,21 @@ function showRecurringImportModal(store, sources, categories, depEnabled, userNa
             const nextDate = s.predictedNextDate
                 ? new Date(s.predictedNextDate + 'T00:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
                 : '—';
+            // A card-payment stream that a linked debt bill already covers is
+            // pre-unchecked so the card doesn't land in Bills twice.
+            const tracked = findTrackedCardBill(s, store);
+            const trackedNote = tracked
+                ? `<div style="font-size:11px;color:var(--amber, #b7791f);margin-top:2px;">Already tracked as &ldquo;${escapeHtml(tracked.name)}&rdquo; &mdash; importing would list this card twice</div>`
+                : '';
             return `
                 <label style="display:grid;grid-template-columns:auto 1fr auto;gap:12px;align-items:center;padding:10px 12px;border:1px solid var(--border);border-radius:6px;margin-bottom:6px;cursor:pointer;" data-stream-idx="${idx}">
-                    <input type="checkbox" class="recurring-stream-check" data-idx="${idx}" checked style="width:16px;height:16px;">
+                    <input type="checkbox" class="recurring-stream-check" data-idx="${idx}" ${tracked ? '' : 'checked'} style="width:16px;height:16px;">
                     <div>
                         <div style="font-weight:600;">${escapeHtml(s.merchantName)}</div>
                         <div style="font-size:11px;color:var(--text-muted);margin-top:2px;">
                             ${formatPlaidFrequencyLabel(s.frequency)} &middot; next ${nextDate} &middot; ${escapeHtml(category)}
                         </div>
+                        ${trackedNote}
                     </div>
                     <div style="text-align:right;font-weight:600;">${formatCurrency(s.averageAmount)}</div>
                 </label>

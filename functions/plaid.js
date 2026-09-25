@@ -5,6 +5,27 @@ module.exports = function({ admin, db, getPlaidClient, secrets }) {
     const { PLAID_CLIENT_ID, PLAID_SECRET, PLAID_ENV } = secrets;
     const exports = {};
 
+    // Plaid often reports sibling cards at one issuer under the same
+    // official_name (Chase returns both a Freedom Unlimited and a Sapphire
+    // Reserve as "Ultimate Rewards®"). Identical names become identical debts
+    // and identical payment bills. When names collide within an item, suffix
+    // the last-4 mask. Returns { account_id → display name }.
+    // Mirrors disambiguatePlaidNames() in js/plaid.js.
+    function plaidDisplayNames(rawAccounts) {
+        const key = (n) => (n || "").toLowerCase().trim();
+        const counts = {};
+        for (const a of rawAccounts || []) {
+            const k = key(a.official_name || a.name);
+            counts[k] = (counts[k] || 0) + 1;
+        }
+        const names = {};
+        for (const a of rawAccounts || []) {
+            const base = a.official_name || a.name;
+            names[a.account_id] = (counts[key(base)] > 1 && a.mask) ? `${base} ••${a.mask}` : base;
+        }
+        return names;
+    }
+
     // ─────────────────────────────────────────────
     // PLAID INTEGRATION FUNCTIONS
     // ─────────────────────────────────────────────
@@ -245,11 +266,12 @@ module.exports = function({ admin, db, getPlaidClient, secrets }) {
                     }
                 }
 
+                const displayNames = plaidDisplayNames(accountsResponse.data.accounts);
                 const accounts = accountsResponse.data.accounts.map((acct) => {
                     const base = {
                         plaidAccountId: acct.account_id,
                         plaidItemId: itemId,
-                        name: acct.official_name || acct.name,
+                        name: displayNames[acct.account_id] || acct.official_name || acct.name,
                         mask: acct.mask,
                         type: acct.type,
                         subtype: acct.subtype,
@@ -550,11 +572,12 @@ module.exports = function({ admin, db, getPlaidClient, secrets }) {
                     }
                 }
 
+                const displayNames = plaidDisplayNames(balanceResponse.data.accounts);
                 const accounts = balanceResponse.data.accounts.map((acct) => {
                     const base = {
                         plaidAccountId: acct.account_id,
                         plaidItemId: itemId,
-                        name: acct.official_name || acct.name,
+                        name: displayNames[acct.account_id] || acct.official_name || acct.name,
                         mask: acct.mask,
                         type: acct.type,
                         subtype: acct.subtype,
@@ -791,6 +814,7 @@ module.exports = function({ admin, db, getPlaidClient, secrets }) {
                             access_token: item.accessToken,
                         });
 
+                        const displayNames = plaidDisplayNames(accountsResponse.data.accounts);
                         for (const acct of accountsResponse.data.accounts) {
                             // Determine PennyHelm entity type
                             let storeType, entity;
@@ -829,7 +853,7 @@ module.exports = function({ admin, db, getPlaidClient, secrets }) {
                             if (entity === "account") {
                                 userData.accounts.push({
                                     id: crypto.randomUUID(),
-                                    name: acct.official_name || acct.name,
+                                    name: displayNames[acct.account_id] || acct.official_name || acct.name,
                                     type: storeType,
                                     balance: acct.balances.current || 0,
                                     plaidAccountId: acct.account_id,
@@ -842,7 +866,7 @@ module.exports = function({ admin, db, getPlaidClient, secrets }) {
                             } else {
                                 userData.debts.push({
                                     id: crypto.randomUUID(),
-                                    name: acct.official_name || acct.name,
+                                    name: displayNames[acct.account_id] || acct.official_name || acct.name,
                                     type: storeType,
                                     currentBalance: acct.balances.current || 0,
                                     originalBalance: acct.balances.current || 0,

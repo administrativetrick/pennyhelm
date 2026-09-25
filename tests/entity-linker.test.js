@@ -19,6 +19,10 @@ import {
     syncDeleteDebt,
     syncDeleteBill,
     migrateEntityLinks,
+    normalizeEntityName,
+    isCreditCardBillCategory,
+    findExistingBillForDebt,
+    dueDayFromDate,
 } from '../js/services/entity-linker.js';
 
 const blank = () => ({ accounts: [], debts: [], bills: [] });
@@ -45,6 +49,38 @@ describe('lookup helpers', () => {
         assert.equal(debtCategoryForBill('student-loan'), 'Loan');
         assert.equal(debtCategoryForBill('medical'), 'Medical');
         assert.equal(debtCategoryForBill('weird-type'), 'Debt Payment');
+    });
+});
+
+describe('matching helpers', () => {
+    test('normalizeEntityName strips our own suffixes and last-4 masks', () => {
+        assert.equal(normalizeEntityName('Chase Visa Payment'), 'chase visa');
+        assert.equal(normalizeEntityName('Chase Visa Card'), 'chase visa');
+        assert.equal(normalizeEntityName('Ultimate Rewards® ••9236'), 'ultimate rewards®');
+        assert.equal(normalizeEntityName('Sapphire (…9236)'), 'sapphire');
+        assert.equal(normalizeEntityName('Sapphire (...9236) Payment'), 'sapphire');
+        assert.equal(normalizeEntityName(''), '');
+        assert.equal(normalizeEntityName(undefined), '');
+    });
+
+    test('isCreditCardBillCategory accepts both historical spellings', () => {
+        assert.equal(isCreditCardBillCategory('Credit Card'), true);
+        assert.equal(isCreditCardBillCategory('credit-card-payment'), true);
+        assert.equal(isCreditCardBillCategory('Rent'), false);
+        assert.equal(isCreditCardBillCategory(undefined), false);
+    });
+
+    test('findExistingBillForDebt returns null when nothing unlinked matches', () => {
+        const data = { accounts: [], debts: [], bills: [{ id: 'b1', name: 'Rent', amount: 1 }] };
+        assert.equal(findExistingBillForDebt({ id: 'd1', name: 'Visa' }, data), null);
+        assert.equal(findExistingBillForDebt({ id: 'd1', name: '' }, { bills: [] }), null);
+    });
+
+    test('dueDayFromDate parses ISO dates and rejects junk', () => {
+        assert.equal(dueDayFromDate('2026-10-10'), 10);
+        assert.equal(dueDayFromDate('2026-10-10T00:00:00Z'), 10);
+        assert.equal(dueDayFromDate('nope'), null);
+        assert.equal(dueDayFromDate(null), null);
     });
 });
 
@@ -181,7 +217,9 @@ describe('syncFromDebt', () => {
 });
 
 describe('syncDebtToBill', () => {
-    test('removes the linked bill when the minimum payment drops to 0', () => {
+    test('keeps the linked bill (at its last amount) when the minimum payment drops to 0', () => {
+        // Plaid reports a $0 minimum between statements; deleting the bill made
+        // card bills flicker in and out every cycle and lose paid history.
         const data = blank();
         const debt = { id: 'd1', name: 'Card', type: 'credit-card', currentBalance: 500, minimumPayment: 25 };
         data.debts.push(debt);
@@ -190,7 +228,79 @@ describe('syncDebtToBill', () => {
 
         debt.minimumPayment = 0;
         syncDebtToBill(debt, data);
+        assert.equal(data.bills.length, 1);
+        assert.equal(data.bills[0].amount, 25);
+        assert.equal(data.bills[0].linkedDebtId, 'd1');
+    });
+
+    test('charge card bill tracks the balance down to 0 instead of holding the last amount', () => {
+        const data = blank();
+        const debt = { id: 'd1', name: 'Amex', type: 'credit-card', chargeCard: true, currentBalance: 300, minimumPayment: 300 };
+        data.debts.push(debt);
+        syncDebtToBill(debt, data);
+        debt.minimumPayment = 0;
+        syncDebtToBill(debt, data);
+        assert.equal(data.bills.length, 1);
+        assert.equal(data.bills[0].amount, 0);
+    });
+
+    test('does not create a bill for a debt with no minimum', () => {
+        const data = blank();
+        const debt = { id: 'd1', name: 'Card', type: 'credit-card', currentBalance: 500, minimumPayment: 0 };
+        data.debts.push(debt);
+        syncDebtToBill(debt, data);
         assert.equal(data.bills.length, 0);
+    });
+
+    test('adopts a manually entered bill for the same card instead of creating a second one', () => {
+        const data = blank();
+        data.bills.push({ id: 'b1', name: 'Chase Sapphire Reserve Payment', amount: 503, category: 'credit-card-payment', dueDay: 5 });
+        const debt = { id: 'd1', name: 'Chase Sapphire Reserve', type: 'credit-card', currentBalance: 12000, minimumPayment: 442 };
+        data.debts.push(debt);
+
+        syncDebtToBill(debt, data);
+
+        assert.equal(data.bills.length, 1, 'no second bill minted');
+        assert.equal(data.bills[0].id, 'b1');
+        assert.equal(data.bills[0].linkedDebtId, 'd1');
+        assert.equal(data.bills[0].amount, 442);
+        assert.equal(data.bills[0].dueDay, 5, 'user due day preserved');
+    });
+
+    test('adopts by last-4 mask when the names differ (Plaid name vs what the user calls the card)', () => {
+        const data = blank();
+        data.accounts.push({ id: 'a1', name: 'Ultimate Rewards® ••9236', type: 'credit', plaidMask: '9236', linkedDebtId: 'd1' });
+        data.bills.push({ id: 'b1', name: 'Sapphire (…9236) Payment', amount: 500, category: 'credit-card-payment' });
+        data.bills.push({ id: 'b2', name: 'Sapphire (…7179) Payment', amount: 500, category: 'credit-card-payment' });
+        const debt = { id: 'd1', name: 'Ultimate Rewards® ••9236', type: 'credit-card', linkedAccountId: 'a1', minimumPayment: 442 };
+        data.debts.push(debt);
+
+        syncDebtToBill(debt, data);
+
+        assert.equal(data.bills.length, 2);
+        assert.equal(data.bills.find(b => b.id === 'b1').linkedDebtId, 'd1');
+        assert.equal(data.bills.find(b => b.id === 'b2').linkedDebtId, undefined);
+    });
+
+    test('never adopts a bill already linked to another debt', () => {
+        const data = blank();
+        data.bills.push({ id: 'b1', name: 'Card Payment', amount: 50, linkedDebtId: 'other' });
+        const debt = { id: 'd1', name: 'Card', type: 'credit-card', minimumPayment: 25 };
+        data.debts.push(debt);
+        syncDebtToBill(debt, data);
+        assert.equal(data.bills.length, 2);
+        assert.equal(data.bills.find(b => b.id === 'b1').linkedDebtId, 'other');
+    });
+
+    test('new bill takes its due day from the lender next-payment date, else the 25th', () => {
+        const data = blank();
+        const d1 = { id: 'd1', name: 'Prime Visa', type: 'credit-card', minimumPayment: 749, nextPaymentDueDate: '2026-10-10' };
+        const d2 = { id: 'd2', name: 'Other', type: 'credit-card', minimumPayment: 10 };
+        data.debts.push(d1, d2);
+        syncDebtToBill(d1, data);
+        syncDebtToBill(d2, data);
+        assert.equal(data.bills.find(b => b.linkedDebtId === 'd1').dueDay, 10);
+        assert.equal(data.bills.find(b => b.linkedDebtId === 'd2').dueDay, 25);
     });
 
     test('_unlinkBill detaches without deleting the bill', () => {
@@ -310,6 +420,21 @@ describe('migrateEntityLinks', () => {
         assert.equal(data.accounts.length, 1);
         assert.equal(data.accounts[0].name, 'Capital One');
         assert.equal(data.debts[0].linkedAccountId, data.accounts[0].id);
+    });
+
+    test('links an unlinked card bill by name under either category spelling, no second bill', () => {
+        for (const category of ['Credit Card', 'credit-card-payment']) {
+            const data = {
+                accounts: [{ id: 'a1', name: 'Discover it', type: 'credit', balance: 0, linkedDebtId: 'd1' }],
+                debts: [{ id: 'd1', name: 'Discover it Card', type: 'credit-card', currentBalance: 900, minimumPayment: 35, linkedAccountId: 'a1' }],
+                bills: [{ id: 'b1', name: 'Discover It Payment', amount: 40, category }],
+            };
+            const changed = migrateEntityLinks(data);
+            assert.equal(changed, true, category);
+            assert.equal(data.bills.length, 1, category);
+            assert.equal(data.bills[0].linkedDebtId, 'd1', category);
+            assert.equal(data.bills[0].amount, 35, category);
+        }
     });
 
     test('already-linked, fully-billed data is unchanged (idempotent)', () => {

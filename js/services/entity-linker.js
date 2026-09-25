@@ -35,6 +35,76 @@ export function debtCategoryForBill(debtType) {
     return map[debtType] || 'Debt Payment';
 }
 
+// ─── Matching helpers (shared by sync + migration) ─
+
+// Strip the suffixes we add ourselves so "Chase Visa Payment", "Chase Visa Card"
+// and "Chase Visa" all compare equal. Also drops a trailing "••1234" mask.
+export function normalizeEntityName(name) {
+    let s = (name || '').toLowerCase().trim();
+    // Two passes so "Sapphire (…9236) Payment" sheds the suffix, then the mask.
+    for (let pass = 0; pass < 2; pass++) {
+        s = s
+            .replace(/\s*(?:••|\*+)\s*\d{4}\s*$/, '')
+            .replace(/\s*\(\s*(?:\.{3}|…)?\s*\d{4}\s*\)\s*$/, '')
+            .replace(/\s+payment$/, '')
+            .replace(/\s+card$/, '')
+            .replace(/\s+account$/, '')
+            .trim();
+    }
+    return s;
+}
+
+// Bills for credit-card debts have carried two spellings of the category over
+// time ('Credit Card' from the linker, 'credit-card-payment' after category
+// unification). Treat both as the same thing.
+export function isCreditCardBillCategory(category) {
+    const c = (category || '').toLowerCase().trim();
+    return c === 'credit card' || c === 'credit-card-payment' || c === 'credit card payment';
+}
+
+// Last-4 mask for a debt: its own plaidMask, or the linked account's.
+function maskForDebt(debt, data) {
+    if (debt.plaidMask) return String(debt.plaidMask);
+    const acct = debt.linkedAccountId ? (data.accounts || []).find(a => a.id === debt.linkedAccountId) : null;
+    return acct && acct.plaidMask ? String(acct.plaidMask) : null;
+}
+
+/**
+ * Find an UNLINKED bill that already represents this debt, so the sync can
+ * adopt it instead of creating a second bill for the same card.
+ *
+ * Matches, in order of confidence:
+ *   1. the bill name carries the card's last-4 mask ("Visa ••1234 Payment")
+ *   2. normalized bill name equals normalized debt name
+ *   3. normalized bill name equals the linked account's normalized name
+ */
+export function findExistingBillForDebt(debt, data) {
+    const bills = (data.bills || []).filter(b => !b.linkedDebtId);
+    if (!bills.length) return null;
+
+    const mask = maskForDebt(debt, data);
+    if (mask) {
+        const byMask = bills.find(b => new RegExp(`(?:^|\\D)${mask}(?:\\D|$)`).test(b.name || ''));
+        if (byMask) return byMask;
+    }
+
+    const targets = new Set([normalizeEntityName(debt.name)]);
+    const acct = debt.linkedAccountId ? (data.accounts || []).find(a => a.id === debt.linkedAccountId) : null;
+    if (acct) targets.add(normalizeEntityName(acct.name));
+    targets.delete('');
+    if (!targets.size) return null;
+
+    return bills.find(b => targets.has(normalizeEntityName(b.name))) || null;
+}
+
+// Day-of-month from an ISO date ("2026-10-10" → 10). Null when unparseable.
+export function dueDayFromDate(iso) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso || '');
+    if (!m) return null;
+    const day = parseInt(m[3], 10);
+    return day >= 1 && day <= 31 ? day : null;
+}
+
 // ─── Sync: Account → Debt + Bill ──────────────────
 
 export function syncFromAccount(account, data, save) {
@@ -203,28 +273,46 @@ export function syncDebtToBill(debt, data) {
 
     if (debt.minimumPayment > 0) {
         if (!bill) {
-            const checkingAcct = (data.accounts || []).find(a => a.type === 'checking');
-            const paymentSource = checkingAcct ? checkingAcct.name : 'Checking Account';
-            bill = {
-                id: crypto.randomUUID(),
-                name: debt.name + ' Payment',
-                amount: debt.minimumPayment,
-                category: debtCategoryForBill(debt.type),
-                dueDay: 25,
-                frequency: 'monthly',
-                paymentSource: paymentSource,
-                frozen: false,
-                autoPay: false,
-                linkedDebtId: debt.id,
-                notes: 'Auto-synced from debt'
-            };
-            data.bills.push(bill);
+            // Adopt a bill the user already entered for this card rather than
+            // minting a second one ("Chase Sapphire Payment" + "Sapphire Payment").
+            const existing = findExistingBillForDebt(debt, data);
+            if (existing) {
+                existing.linkedDebtId = debt.id;
+                existing.amount = debt.minimumPayment;
+                bill = existing;
+            } else {
+                bill = buildBillForDebt(debt, data);
+                data.bills.push(bill);
+            }
         } else {
             bill.amount = debt.minimumPayment;
         }
-    } else if (bill) {
-        data.bills = data.bills.filter(b => b.id !== bill.id);
+    } else if (bill && debt.chargeCard) {
+        // Charge cards are paid in full: the bill tracks the balance, even to 0.
+        bill.amount = 0;
     }
+    // A linked bill whose minimum dropped to 0 (statement paid, or Plaid
+    // between statements) is KEPT at its last amount. Deleting it made card
+    // bills flicker in and out every cycle and lose their paid history.
+}
+
+// Build the auto-synced payment bill for a debt. Due day comes from the
+// lender's next-payment date when we have one, else the 25th.
+function buildBillForDebt(debt, data) {
+    const checkingAcct = (data.accounts || []).find(a => a.type === 'checking');
+    return {
+        id: crypto.randomUUID(),
+        name: debt.name + ' Payment',
+        amount: debt.minimumPayment,
+        category: debtCategoryForBill(debt.type),
+        dueDay: dueDayFromDate(debt.nextPaymentDueDate) || 25,
+        frequency: 'monthly',
+        paymentSource: checkingAcct ? checkingAcct.name : 'Checking Account',
+        frozen: false,
+        autoPay: false,
+        linkedDebtId: debt.id,
+        notes: 'Auto-synced from debt'
+    };
 }
 
 // ─── Sync: Bill → Debt ───────────────────────────
@@ -348,16 +436,12 @@ export function migrateEntityLinks(data) {
         }
     });
 
-    // 3. Link credit card bills ↔ debts by name
-    data.bills.filter(b => b.category === 'Credit Card' && !b.linkedDebtId).forEach(bill => {
-        const match = data.debts.find(d =>
-            d.type === 'credit-card' && !findBillByLinkedDebtId(d.id, data.bills) &&
-            (normalize(bill.name) === normalize(d.name) ||
-             normalize(bill.name).replace(/\s+payment$/i, '') === normalize(d.name))
-        );
-        if (match) {
-            bill.linkedDebtId = match.id;
-            bill.amount = match.minimumPayment || bill.amount;
+    // 3. Link credit card bills ↔ debts by name / mask
+    data.debts.filter(d => d.type === 'credit-card' && !findBillByLinkedDebtId(d.id, data.bills)).forEach(debt => {
+        const match = findExistingBillForDebt(debt, data);
+        if (match && isCreditCardBillCategory(match.category)) {
+            match.linkedDebtId = debt.id;
+            match.amount = debt.minimumPayment || match.amount;
             changed = true;
         }
     });
@@ -377,23 +461,15 @@ export function migrateEntityLinks(data) {
         changed = true;
     });
 
-    // 5. Create missing bills for debts with minimum payments
+    // 5. Create (or adopt) missing bills for debts with minimum payments
     data.debts.filter(d => d.minimumPayment > 0 && !findBillByLinkedDebtId(d.id, data.bills)).forEach(debt => {
-        const checkingAcct = data.accounts.find(a => a.type === 'checking');
-        const bill = {
-            id: crypto.randomUUID(),
-            name: debt.name + ' Payment',
-            amount: debt.minimumPayment,
-            category: debtCategoryForBill(debt.type),
-            dueDay: 25,
-            frequency: 'monthly',
-            paymentSource: checkingAcct ? checkingAcct.name : 'Checking Account',
-            frozen: false,
-            autoPay: false,
-            linkedDebtId: debt.id,
-            notes: 'Auto-synced from debt'
-        };
-        data.bills.push(bill);
+        const existing = findExistingBillForDebt(debt, data);
+        if (existing) {
+            existing.linkedDebtId = debt.id;
+            existing.amount = debt.minimumPayment;
+        } else {
+            data.bills.push(buildBillForDebt(debt, data));
+        }
         changed = true;
     });
 

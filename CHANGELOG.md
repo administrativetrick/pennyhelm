@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- **A credit card no longer shows up in Bills twice.** The debt sync now adopts a payment bill you already entered for the same card (matched by name or by the card's last four digits) instead of creating a second "… Payment" bill beside it. The one-time link repair does the same for both historical spellings of the Credit Card category.
+- **Sibling cards from one issuer are no longer imported under one name.** Plaid reports some cards with an identical name (Chase returns both a Freedom Unlimited and a Sapphire Reserve as "Ultimate Rewards®"); when names collide, the last four digits are appended so the accounts, debts, and payment bills stay distinguishable and can't be cross-linked.
+- **"Import from bank" flags card payments that are already tracked.** A recurring card-payment stream that a linked debt bill already covers is now pre-unchecked and labelled, so importing it can't list the card a second time.
+- **Synced card bills no longer vanish between statements.** When Plaid reports a $0 minimum (statement paid, or mid-cycle), the linked bill is kept at its last amount instead of being deleted and recreated each cycle. Charge-card bills still track the balance down to $0.
+- **New synced card bills take their due day from the lender's next-payment date** instead of always landing on the 25th.
+- Re-linking a bank no longer overwrites an account or debt you renamed.
+
 ## [0.8.0] — 2026-08-26
 
 ### Added
