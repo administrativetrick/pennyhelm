@@ -27,8 +27,8 @@ A personal finance tracker built with vanilla HTML, CSS, and JavaScript. Self-ho
 - **Vehicles** — Dedicated vehicle tracker (loan balance, equity, depreciation)
 - **Debts** — Track loans and credit cards with avalanche / snowball payoff strategy comparison
 - **Taxes** — Log deductions by category and year with receipt document storage
-- **Income** — Primary pay schedule, partner pay (with independent frequency), plus side income sources
-- **Partner Tracking** — Manage a partner's bills separately and track which ones you're covering
+- **Income** — Primary pay schedule, partner pay with its own frequency and pay dates, plus side income sources
+- **Partner Tracking** — Manage a partner's bills separately, view them by *their* paycheck, and track which ones you're covering
 - **Reports / Exports** — PDF and CSV exports for cashflow, income, bills, and more
 - **Settings** — Names, pay schedule, credit scores, custom categories, risk tolerance, data import / export
 - **Admin** *(cloud only)* — User management, ad-attribution funnel (UTM breakdowns, CTR, signups), DAU / WAU / MAU dashboard, and trial-code administration

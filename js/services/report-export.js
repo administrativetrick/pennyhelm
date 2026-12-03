@@ -111,7 +111,7 @@ function buildIncomeCsv(store) {
     rows.push(['Primary Income (User)', 'Primary', income.user.payAmount || 0, paySchedule.frequency || 'biweekly', '', '', '']);
     // Dependent income
     if (store.isDependentEnabled()) {
-        rows.push([store.getDependentName() + ' Income', 'Dependent', income.dependent.payAmount || 0, income.dependent.frequency || 'biweekly', '', '', income.dependent.employed ? 'Employed' : 'Unemployed']);
+        rows.push([store.getDependentName() + ' Income', 'Dependent', income.dependent.payAmount || 0, income.dependent.frequency || 'monthly', '', '', income.dependent.employed ? 'Employed' : 'Unemployed']);
     }
     // Other income sources
     otherIncome.forEach(function(src) {
@@ -397,7 +397,7 @@ function buildIncomePdfContent(store, dateLabel) {
     if (depEnabled) {
         html += '<h2>Dependent Income</h2>';
         html += '<div class="summary-grid">';
-        html += '<div class="summary-card"><div class="label">' + store.getDependentName() + '</div><div class="value">' + formatCurrency(income.dependent.payAmount || 0) + '</div><div class="sub">' + (income.dependent.employed ? 'Employed' : 'Unemployed') + '</div></div>';
+        html += '<div class="summary-card"><div class="label">' + store.getDependentName() + '</div><div class="value">' + formatCurrency(frequencyToMonthly(income.dependent.payAmount || 0, income.dependent.frequency || 'monthly')) + '</div><div class="sub">per month &middot; ' + (income.dependent.employed ? 'Employed' : 'Unemployed') + '</div></div>';
         html += '</div>';
     }
 

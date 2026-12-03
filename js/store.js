@@ -3,6 +3,7 @@ import { migrateKeyNames, migrateBalanceHistory, migrateCategoryKeys, migrateBil
 import { migrateEntityLinks, syncFromAccount, syncFromDebt, syncFromBill, syncDeleteAccount, syncDeleteDebt, syncDeleteBill } from './services/entity-linker.js';
 import { generatePayDates, createBalanceSnapshot, createFinancialSnapshot, expandBillOccurrences, matchBillToPlaidTransactions, computeAutoTickUpdates, monthlyBillSpend, spendingExpenses } from './services/financial-service.js';
 import { applyRulesToExpense, validateRule } from './services/transaction-rules.js';
+import { dependentPaySchedule, resolvePaySchedule } from './services/pay-schedule-service.js';
 import { EXPENSE_CATEGORIES as _builtinExpenseCategories, normalizeCategoryKey, getAllExpenseCategories } from './expense-categories.js';
 import { validateBudget, computeBudgetStatus, computeAllBudgetStatuses, computeBudgetTotals, monthKey } from './services/budget-service.js';
 
@@ -17,8 +18,9 @@ const defaultData = {
             nextPayDates: []
         },
         dependent: {
-            payAmount: 0,
-            frequency: 'monthly',
+            payAmount: 0,            // per paycheck at `frequency` (monthly ⇒ per month)
+            frequency: 'monthly',    // weekly | biweekly | semimonthly | monthly
+            payStartDate: null,      // 'YYYY-MM-DD' anchor; null ⇒ no partner pay dates
             employed: false
         },
         combineDependentIncome: true
@@ -650,6 +652,37 @@ class Store {
 
     getPayDateStrings(rangeStart, rangeEnd) {
         return this.getPayDates(rangeStart, rangeEnd).map(d => d.toISOString().slice(0, 10));
+    }
+
+    // ─── Partner Pay Schedule ────────────────────────────────
+    //
+    // The partner's schedule lives on income.dependent (frequency +
+    // payStartDate) rather than in a second top-level paySchedule, so it stays
+    // with the rest of their income record. Without an anchor date there are
+    // no partner pay dates and callers fall back to the user's schedule.
+
+    /** { startDate, frequency } for the partner, or null if no anchor date is set. */
+    getDependentPaySchedule() {
+        return dependentPaySchedule(this.getIncome());
+    }
+
+    hasDependentPaySchedule() {
+        return this.getDependentPaySchedule() !== null;
+    }
+
+    getDependentPayDates(rangeStartStr, rangeEndStr) {
+        const schedule = this.getDependentPaySchedule();
+        return schedule ? generatePayDates(schedule, rangeStartStr, rangeEndStr) : [];
+    }
+
+    /**
+     * Pay dates for a Bills owner filter: the partner's own schedule when
+     * viewing their bills and one is set, otherwise the user's.
+     * Returns { dates, owner, fallback } — see resolvePaySchedule().
+     */
+    getPayDatesFor(ownerFilter, rangeStartStr, rangeEndStr) {
+        const resolved = resolvePaySchedule(ownerFilter, this.getPaySchedule(), this.getIncome(), this.isDependentEnabled());
+        return { ...resolved, dates: generatePayDates(resolved.schedule, rangeStartStr, rangeEndStr) };
     }
 
     // ─── Credit Scores ───────────────────────────────────────

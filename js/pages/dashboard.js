@@ -615,7 +615,7 @@ function buildDependentAlertHtml(ctx) {
     html += '<strong class="text-orange">' + formatCurrency(ctx.depCoverageTotal) + '</strong>/month.</p>';
     html += '<p style="font-size:13px;color:var(--text-secondary);">';
     html += escapeHtml(ctx.depName) + '\'s total bills: <strong>' + formatCurrency(ctx.dependentBills.reduce(function(s, b) { return s + b.amount; }, 0)) + '</strong> &middot; ';
-    html += 'Full income when employed: <strong>' + formatCurrency(ctx.income.dependent.payAmount) + '</strong></p></div>';
+    html += 'Full income when employed: <strong>' + formatCurrency(frequencyToMonthly(ctx.income.dependent.payAmount || 0, ctx.income.dependent.frequency || 'monthly')) + '</strong>/month</p></div>';
     return html;
 }
 

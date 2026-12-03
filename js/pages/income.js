@@ -1,6 +1,7 @@
 import { formatCurrency, escapeHtml, getOrdinal } from '../utils.js';
 import { openModal, closeModal, refreshPage } from '../app.js';
 import { getMonthlyMultiplier, frequencyToMonthly } from '../services/financial-service.js';
+import { dependentPayFrequency, dependentPaySchedule, payPeriodNoun, PAY_FREQ_LABELS } from '../services/pay-schedule-service.js';
 import { openFormModal, showToast, confirmModal } from '../services/modal-manager.js';
 import {
     renderTaxes,
@@ -249,7 +250,12 @@ export function renderIncome(container, store, subTab = null) {
     const freqLabel = FREQ_LABELS[paySchedule.frequency] || paySchedule.frequency;
     const monthlyMultiplier = getMonthlyMultiplier(paySchedule.frequency);
     const userMonthlyPay = income.user.payAmount * monthlyMultiplier;
-    const depMonthlyPay = depEnabled ? (income.dependent.payAmount || 0) : 0;
+    // Partner pay is entered per paycheck at their own frequency (#16); legacy
+    // records have no frequency and were always monthly figures.
+    const depFreq = dependentPayFrequency(income);
+    const depFreqLabel = PAY_FREQ_LABELS[depFreq] || depFreq;
+    const depSchedule = dependentPaySchedule(income);
+    const depMonthlyPay = depEnabled ? frequencyToMonthly(income.dependent.payAmount || 0, depFreq) : 0;
     const otherMonthlyTotal = otherIncome.reduce((s, src) => s + getOtherIncomeMonthly(src), 0);
     const totalMonthlyIncome = userMonthlyPay + (depEnabled && combineDepIncome ? depMonthlyPay : 0) + otherMonthlyTotal;
 
@@ -294,7 +300,7 @@ export function renderIncome(container, store, subTab = null) {
                 </button>
                 <div class="stat-label">${escapeHtml(depName)}'s Pay${!combineDepIncome ? ' <span style="font-size:10px;color:var(--text-muted);">(separate)</span>' : ''}</div>
                 <div class="stat-value">${formatCurrency(depMonthlyPay)}</div>
-                <div class="stat-sub">/month ${income.dependent.employed ? '' : '<span style="color:var(--orange);">(Unemployed)</span>'}</div>
+                <div class="stat-sub">/month${depFreq !== 'monthly' ? ` (${formatCurrency(income.dependent.payAmount || 0)}/${payPeriodNoun(depFreq)})` : ''} ${income.dependent.employed ? '' : '<span style="color:var(--orange);">(Unemployed)</span>'}</div>
             </div>
             ` : ''}
             ${otherIncome.length > 0 ? `
@@ -389,11 +395,39 @@ export function renderIncome(container, store, subTab = null) {
                 </div>
                 <div class="settings-row">
                     <div>
-                        <div class="setting-label">Pay Amount (monthly)</div>
-                        <div class="setting-desc">Current: ${formatCurrency(income.dependent.payAmount)}</div>
+                        <div class="setting-label">Pay Amount (per ${payPeriodNoun(depFreq)})</div>
+                        <div class="setting-desc">Current: ${formatCurrency(income.dependent.payAmount)}${depFreq !== 'monthly' ? ` &middot; ~${formatCurrency(depMonthlyPay)}/month` : ''}</div>
                     </div>
                     <button class="btn btn-secondary btn-sm" id="edit-dependent-pay">Edit</button>
                 </div>
+                <div class="settings-row">
+                    <div>
+                        <div class="setting-label">Pay Frequency</div>
+                        <div class="setting-desc">${depFreqLabel}</div>
+                    </div>
+                    <button class="btn btn-secondary btn-sm" id="edit-dependent-pay-freq">Change</button>
+                </div>
+                <div class="settings-row">
+                    <div>
+                        <div class="setting-label">Known Pay Date</div>
+                        <div class="setting-desc">${depSchedule
+                            ? new Date(depSchedule.startDate + 'T00:00:00').toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })
+                            : `Not set &middot; lets the Bills page show ${escapeHtml(depName)}'s bills by their paycheck`}</div>
+                    </div>
+                    <button class="btn btn-secondary btn-sm" id="edit-dependent-pay-start">${depSchedule ? 'Edit' : 'Set'}</button>
+                </div>
+                ${depSchedule ? (() => {
+                    const depUpcoming = store.getDependentPayDates()
+                        .filter(d => d >= new Date(now.getFullYear(), now.getMonth(), now.getDate()))
+                        .slice(0, 3);
+                    return depUpcoming.length ? `
+                <div class="settings-row" style="align-items:flex-start;">
+                    <div>
+                        <div class="setting-label">Upcoming Pay Dates</div>
+                        <div class="setting-desc">${depUpcoming.map(d => d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })).join(' &middot; ')}</div>
+                    </div>
+                </div>` : '';
+                })() : ''}
                 <div class="settings-row" style="border-top:1px solid var(--border);padding-top:12px;margin-top:4px;">
                     <div>
                         <div class="setting-label">Combine with Household Income</div>
@@ -668,12 +702,52 @@ export function renderIncome(container, store, subTab = null) {
                 title: `Edit ${depName} Pay`,
                 refreshPage,
                 fields: [{
-                    id: 'dependent-pay-input', label: 'Monthly Pay Amount',
+                    id: 'dependent-pay-input', label: `Pay Amount (per ${payPeriodNoun(depFreq)})`,
                     type: 'number', step: '0.01', value: income.dependent.payAmount,
                     required: true, min: 0, autofocus: true,
+                    hint: depFreq === 'monthly' ? '' : `${depName} is paid ${depFreqLabel.toLowerCase()}. Enter the amount of one paycheck.`,
                 }],
                 onSave: (values) => {
                     store.updateIncome('dependent', { payAmount: values['dependent-pay-input'] });
+                },
+            });
+        });
+    }
+
+    // Edit dependent pay frequency (#16)
+    const editDependentPayFreqBtn = container.querySelector('#edit-dependent-pay-freq');
+    if (editDependentPayFreqBtn) {
+        editDependentPayFreqBtn.addEventListener('click', () => {
+            openFormModal({
+                title: `${depName}'s Pay Frequency`,
+                refreshPage,
+                fields: [{
+                    id: 'dependent-pay-freq-select', label: `How often does ${depName} get paid?`,
+                    type: 'select', value: depFreq,
+                    options: Object.entries(PAY_FREQ_LABELS).map(([value, label]) => ({ value, label })),
+                    hint: 'The pay amount above is per paycheck at this frequency.',
+                }],
+                onSave: (values) => {
+                    store.updateIncome('dependent', { frequency: values['dependent-pay-freq-select'] });
+                },
+            });
+        });
+    }
+
+    // Edit dependent known pay date (#16) — anchors their paycheck periods on Bills
+    const editDependentPayStartBtn = container.querySelector('#edit-dependent-pay-start');
+    if (editDependentPayStartBtn) {
+        editDependentPayStartBtn.addEventListener('click', () => {
+            openFormModal({
+                title: `${depName}'s Known Pay Date`,
+                refreshPage,
+                fields: [{
+                    id: 'dependent-pay-start-input', label: `Any date ${depName} got (or will get) paid`,
+                    type: 'date', value: income.dependent.payStartDate || '',
+                    hint: `Anchors ${depName}'s pay schedule so the Bills page can show their bills by their paycheck. Leave blank to use your schedule for their bills.`,
+                }],
+                onSave: (values) => {
+                    store.updateIncome('dependent', { payStartDate: values['dependent-pay-start-input'] || null });
                 },
             });
         });

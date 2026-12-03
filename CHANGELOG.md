@@ -7,7 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Partner pay schedule** ([#16](https://github.com/administrativetrick/pennyhelm/issues/16)). A partner's pay is no longer monthly-only: the Income page now has a pay frequency (weekly, biweekly, semi-monthly, monthly) and a "known pay date" for the partner, mirroring your own schedule. The pay amount is entered per paycheck at that frequency; existing partner records keep their monthly figure unchanged.
+- **Bills "By Paycheck" follows the partner's paychecks.** Filtering the Bills page to your partner's bills now pages by *their* pay periods when a pay date is set for them, so a biweekly partner and a monthly you each see an accurate paycheck window. Without a partner pay date it keeps using your schedule and says so, with a link to set theirs.
+
 ### Fixed
+- Partner income shown on the Income, Bills (cashflow), Dashboard, and report pages now rolls the partner's per-paycheck amount up to a monthly figure instead of treating it as monthly regardless of frequency.
 - **A credit card no longer shows up in Bills twice.** The debt sync now adopts a payment bill you already entered for the same card (matched by name or by the card's last four digits) instead of creating a second "… Payment" bill beside it. The one-time link repair does the same for both historical spellings of the Credit Card category.
 - **Sibling cards from one issuer are no longer imported under one name.** Plaid reports some cards with an identical name (Chase returns both a Freedom Unlimited and a Sapphire Reserve as "Ultimate Rewards®"); when names collide, the last four digits are appended so the accounts, debts, and payment bills stay distinguishable and can't be cross-linked.
 - **"Import from bank" flags card payments that are already tracked.** A recurring card-payment stream that a linked debt bill already covers is now pre-unchecked and labelled, so importing it can't list the card a second time.

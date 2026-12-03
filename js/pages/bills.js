@@ -3,6 +3,7 @@ import { openModal, closeModal, refreshPage } from '../app.js';
 import { openInlineCategoryPicker } from '../inline-category-picker.js';
 import { getAllExpenseCategories, getCategoryLabel, getCategoryColor as getExpenseCategoryHex, normalizeCategoryKey } from '../expense-categories.js';
 import { expandBillOccurrences, buildPayPeriods, getMonthlyMultiplier, frequencyToMonthly, calculateBillMonthlyAmount, getBillPaidBucket, sumRemainingBills, addDays, getOverdueCarryForwards, spendingExpenses, getPeriodDef, computePeriodSummary } from '../services/financial-service.js';
+import { defaultPeriodLength, dependentPayFrequency } from '../services/pay-schedule-service.js';
 import { renderCashflowSankey } from './cashflow-sankey.js';
 import { hasPlaidConnections, fetchRecurringTransactions, mapRecurringFrequency, extractDueDay } from '../plaid.js';
 import { capabilities } from '../mode/mode.js';
@@ -52,11 +53,16 @@ export function renderBills(container, store) {
     const navStart = new Date(now.getFullYear(), now.getMonth() - 12, 1).toISOString().slice(0, 10);
     const navEnd = new Date(now.getFullYear(), now.getMonth() + 18, 1).toISOString().slice(0, 10);
     const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-    const sorted = [...store.getPayDates(navStart, navEnd)].sort((a, b) => a - b);
+    // Whose paychecks define the period: the partner's own schedule when viewing
+    // their bills (#16), else the user's. `periodSchedule.fallback` flags a partner
+    // view that had to borrow the user's schedule because none is set for them.
+    const periodSchedule = store.getPayDatesFor(billsOwnerFilter, navStart, navEnd);
+    const sorted = [...periodSchedule.dates].sort((a, b) => a - b);
+    const openPeriodDays = defaultPeriodLength(periodSchedule.schedule?.frequency) - 1;
 
     // Find the period containing today, then step by the offset (clamped to range).
     let curPeriodIdx = sorted.findIndex((pStart, i) => {
-        const pEnd = sorted[i + 1] ? addDays(sorted[i + 1], -1) : addDays(pStart, 13);
+        const pEnd = sorted[i + 1] ? addDays(sorted[i + 1], -1) : addDays(pStart, openPeriodDays);
         return today >= pStart && today <= pEnd;
     });
     if (curPeriodIdx === -1) curPeriodIdx = 0;
@@ -69,7 +75,7 @@ export function renderBills(container, store) {
     let periodStart = null, periodEnd = null, periodLabel = '';
     if (sorted.length) {
         periodStart = sorted[periodIdx];
-        periodEnd = sorted[periodIdx + 1] ? addDays(sorted[periodIdx + 1], -1) : addDays(periodStart, 13);
+        periodEnd = sorted[periodIdx + 1] ? addDays(sorted[periodIdx + 1], -1) : addDays(periodStart, openPeriodDays);
         const dateOpts = { month: 'short', day: 'numeric' };
         periodLabel = `${periodStart.toLocaleDateString('en-US', dateOpts)} – ${periodEnd.toLocaleDateString('en-US', dateOpts)}`;
     }
@@ -234,6 +240,14 @@ export function renderBills(container, store) {
             ? (billsMonthOffset === 0 ? 'This month' : billsMonthOffset === 1 ? 'Next month' : billsMonthOffset === -1 ? 'Last month' : billsMonthOffset > 0 ? `${billsMonthOffset} months ahead` : `${-billsMonthOffset} months back`)
             : (billsPeriodOffset === 0 ? 'This paycheck' : billsPeriodOffset === 1 ? 'Next paycheck' : billsPeriodOffset === -1 ? 'Previous paycheck' : billsPeriodOffset > 0 ? `${billsPeriodOffset} paychecks ahead` : `${-billsPeriodOffset} paychecks back`);
         const disabledStyle = 'disabled style="opacity:0.3;cursor:default;"';
+        // Partner view: say whose paychecks the periods follow, and point at the
+        // Income page when the partner has no schedule of their own yet.
+        let scheduleNote = '';
+        if (!isMonth && billsOwnerFilter === 'dependent' && depEnabled) {
+            scheduleNote = periodSchedule.fallback
+                ? `<div style="font-size:11px;color:var(--text-muted);flex-basis:100%;">Showing ${escapeHtml(userName)}'s paychecks &middot; <a href="#income" style="color:var(--accent);">set ${escapeHtml(depName)}'s pay schedule</a> to see theirs</div>`
+                : `<div style="font-size:11px;color:var(--text-muted);flex-basis:100%;">${escapeHtml(depName)}'s paychecks (${escapeHtml((periodSchedule.schedule.frequency || '').replace('semimonthly', 'semi-monthly'))})</div>`;
+        }
         periodNavHtml = `
         <div class="flex-align-center gap-8" style="margin-bottom:16px;flex-wrap:wrap;">
             <button class="btn-icon" id="${prevId}" ${!canPrev ? disabledStyle : ''} title="Previous">
@@ -247,6 +261,7 @@ export function renderBills(container, store) {
                 <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6"/></svg>
             </button>
             ${!atCur ? `<button class="btn btn-secondary btn-sm" id="${todayId}" style="font-size:11px;padding:2px 10px;">${isMonth ? 'This month' : 'Current'}</button>` : ''}
+            ${scheduleNote}
         </div>`;
     }
 
@@ -430,6 +445,7 @@ export function renderBills(container, store) {
     if (ownerFilter) {
         ownerFilter.addEventListener('change', () => {
             billsOwnerFilter = ownerFilter.value;
+            billsPeriodOffset = 0; // periods may follow a different schedule now
             renderBills(container, store);
         });
     }
@@ -1233,7 +1249,9 @@ function renderCashflowView(container, store, allBills, sources, categories, yea
     const monthlyMult = getMonthlyMultiplier(paySchedule.frequency);
     const userPayMonthly = income.user.payAmount * monthlyMult;
     const otherIncomeMonthly = otherIncome.reduce((s, src) => s + getOtherIncomeMonthly(src), 0);
-    const depMonthlyPay = depEnabled && combineDepIncome ? (income.dependent.payAmount || 0) : 0;
+    const depMonthlyPay = depEnabled && combineDepIncome
+        ? frequencyToMonthly(income.dependent.payAmount || 0, dependentPayFrequency(income))
+        : 0;
     const totalMonthlyIncome = userPayMonthly + otherIncomeMonthly + depMonthlyPay;
 
     // Find dependent bills the user is covering (now using owner field instead of separate array)

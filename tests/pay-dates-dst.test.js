@@ -42,8 +42,10 @@ describe('generatePayDates across DST', () => {
 
     test('a payday matches its own pay period (the July 3 bug)', () => {
         // Replicates the bills-page period loop for today = a payday after the
-        // spring-forward. Pre-fix this found NO period.
-        const sorted = generatePayDates(schedule).sort((a, b) => a - b);
+        // spring-forward. Pre-fix this found NO period. The range is explicit
+        // because the no-range default is anchored on the real current date,
+        // which made this test expire once the calendar left mid-2026.
+        const sorted = generatePayDates(schedule, '2026-05-01', '2026-10-31').sort((a, b) => a - b);
         const today = new Date(2026, 6, 3); // Fri Jul 3, local midnight
         let matched = null;
         for (let i = 0; i < sorted.length; i++) {
