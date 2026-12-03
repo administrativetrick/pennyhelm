@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.9.0] — 2026-12-03
+
 ### Added
 - **Partner pay schedule** ([#16](https://github.com/administrativetrick/pennyhelm/issues/16)). A partner's pay is no longer monthly-only: the Income page now has a pay frequency (weekly, biweekly, semi-monthly, monthly) and a "known pay date" for the partner, mirroring your own schedule. The pay amount is entered per paycheck at that frequency; existing partner records keep their monthly figure unchanged.
 - **Bills "By Paycheck" follows the partner's paychecks.** Filtering the Bills page to your partner's bills now pages by *their* pay periods when a pay date is set for them, so a biweekly partner and a monthly you each see an accurate paycheck window. Without a partner pay date it keeps using your schedule and says so, with a link to set theirs.
@@ -285,7 +287,8 @@ First public release. Tagged as the baseline for future versioning.
 - Licensed under **GNU AGPLv3**.
 - Contributor License Agreement required for external PRs (`CLA.md` + CLA Assistant).
 
-[Unreleased]: https://github.com/administrativetrick/pennyhelm/compare/v0.8.0...HEAD
+[Unreleased]: https://github.com/administrativetrick/pennyhelm/compare/v0.9.0...HEAD
+[0.9.0]: https://github.com/administrativetrick/pennyhelm/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/administrativetrick/pennyhelm/compare/v0.7.2...v0.8.0
 [0.7.2]: https://github.com/administrativetrick/pennyhelm/compare/v0.7.1...v0.7.2
 [0.7.1]: https://github.com/administrativetrick/pennyhelm/compare/v0.7.0...v0.7.1
